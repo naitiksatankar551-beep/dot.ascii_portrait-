@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dot Portrait</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Cormorant+Garamond:ital,wght@0,400;1,500&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #060609;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      touch-action: none;
+    }
+
+    #splash {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #ffffff 0%, #f8f6f2 60%, #efeae2 100%);
+      color: #1c1917;
+      transition: opacity 0.35s ease;
+    }
+    #splash::before {
+      content: "";
+      position: absolute;
+      inset: 22px;
+      border: 1px solid rgba(28, 25, 23, 0.12);
+      border-radius: 18px;
+      pointer-events: none;
+    }
+    #splash.gone {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 13px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: rgba(28, 25, 23, 0.55);
+      margin-bottom: 14px;
+      opacity: 0;
+      animation: fadeSoft 0.8s ease forwards;
+    }
+
+    #nameContainer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 0.28em;
+      padding: 0 32px;
+      text-align: center;
+      font-family: 'Great Vibes', 'Brush Script MT', cursive;
+      font-size: clamp(46px, 12vw, 92px);
+      line-height: 1.15;
+      color: #1a1715;
+    }
+
+    .word {
+      display: inline-block;
+      opacity: 0;
+      transform: translateY(16px) scale(0.96);
+      animation: wordReveal 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .divider {
+      width: 58px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(28,25,23,0.45), transparent);
+      margin-top: 18px;
+      opacity: 0;
+      animation: fadeSoft 0.8s ease 0.5s forwards;
+    }
+
+    .music-btn {
+      margin-top: 24px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(28, 25, 23, 0.24);
+      background: rgba(255, 255, 255, 0.75);
+      color: #1c1917;
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+    }
+    .music-btn:focus-visible, .zoom-btn:focus-visible {
+      outline: 2px solid #00e676;
+      outline-offset: 2px;
+    }
+
+    .hud-controls {
+      position: fixed;
+      right: 16px;
+      bottom: 18px;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s ease;
+    }
+    .hud-controls.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .zoom-btn {
+      min-width: 40px;
+      height: 40px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(14, 14, 18, 0.68);
+      backdrop-filter: blur(8px);
+      color: #f4f4f6;
+      font-size: 15px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @keyframes wordReveal {
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes fadeSoft {
+      to { opacity: 1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .word, .eyebrow, .divider { animation: none; opacity: 1; transform: none; }
+      #splash { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" aria-label="Interactive dot portrait canvas"></canvas>
+
+  <div id="splash" role="dialog" aria-label="Intro screen">
+    <div class="eyebrow">For You</div>
+    <div id="nameContainer" aria-live="polite"></div>
+    <div class="divider"></div>
+    <button class="music-btn" id="musicToggleIntro" type="button">Play Music</button>
+  </div>
+
+  <div class="hud-controls" id="hudControls" aria-label="Viewport controls">
+    <button class="zoom-btn" id="zoomInBtn" type="button" aria-label="Zoom In">+</button>
+    <button class="zoom-btn" id="zoomOutBtn" type="button" aria-label="Zoom Out">−</button>
+    <button class="zoom-btn" id="zoomResetBtn" type="button" aria-label="Reset Zoom">↺</button>
+    <button class="zoom-btn" id="musicToggleHud" type="button" aria-label="Toggle Music">♪</button>
+  </div>
+
+  <audio id="bgAudio" src="./song.mp3" loop preload="auto"></audio>
+
+  <script>
+    const CONFIG = {
+      displayName: "tanushree",
+      photoPaths: ["./photo1.jpg", "./photo2.jpg"],
+      holdAfterNameMs: 2000,
+      crossfadeDurationMs: 2100,
+      assembleStaggerMs: 1150,
+      cursorRadius: 115,
+      cursorRepelStrength: 1.35,
+      minZoom: 0.7,
+      maxZoom: 3.5,
+      breathAmp: 0.04,
+      breathSpeed: 0.0005,
+      maxGridCols: 132,
+      minGridCols: 78,
+
+      // Cinematic Camera Sequence Timings (ms)
+      camSettlePauseMs: 900,    // Full photo par thoda rukna
+      camZoomInMs: 1500,        // Eyes par zoom in
+      camHoldMs: 1300,          // Eyes/Lips par rukna
+      camPanToLipsMs: 1400,     // Eyes se Lips tak smooth pan
+      camZoomOutMs: 1500,       // Lips se wapas full photo
+      camFullHoldBeforeNextMs: 1000,
+
+      // Eyes aur Lips ke normalized coordinates (0 = left/top, 0.5 = center, 1 = right/bottom)
+      // Apni photo1.jpg aur photo2.jpg ke hisaab se inhe tweak kar sakte ho
+      cameraTargets: {
+        photo1: {
+          eyes: { x: 0.5, y: 0.36, zoom: 2.35 },
+          lips: { x: 0.5, y: 0.56, zoom: 2.45 }
+        },
+        photo2: {
+          eyes: { x: 0.5, y: 0.36, zoom: 2.35 },
+          lips: { x: 0.5, y: 0.56, zoom: 2.45 }
+        }
+      }
+    };
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const splash = document.getElementById("splash");
+    const nameContainer = document.getElementById("nameContainer");
+    const musicToggleIntro = document.getElementById("musicToggleIntro");
+    const musicToggleHud = document.getElementById("musicToggleHud");
+    const hudControls = document.getElementById("hudControls");
+    const zoomInBtn = document.getElementById("zoomInBtn");
+    const zoomOutBtn = document.getElementById("zoomOutBtn");
+    const zoomResetBtn = document.getElementById("zoomResetBtn");
+    const bgAudio = document.getElementById("bgAudio");
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let setA = [];
+    let setB = [];
+    let pageDots = [];
+    let loadedImages = [null, null];
+    let loadedCount = 0;
+
+    // States: 'intro' | 'shatter' | 'photo1_settled' | 'transitioning' | 'photo2_settled'
+    let state = "intro";
+    let phaseStartMs = 0;
+    let transitionStart = 0;
+    let hasTriggeredPhoto2 = false;
+
+    // Cinematic camera state (normalized center & zoom)
+    let autoCam = {
+      active: false,
+      photoKey: "photo1",
+      startTime: 0,
+      x: 0.5,
+      y: 0.5,
+      zoom: 1,
+      doneCallback: null
+    };
+
+    let manualZoom = 1;
+    let targetManualZoom = 1;
+    let breathZoom = 1;
+    let breathStartMs = 0;
+    let breathDirection = 1;
+
+    let rafId = null;
+    let lastFrameMs = 0;
+    let resizeTimer = null;
+    let shatterTimer = null;
+
+    const pointer = { active: false, x: -9999, y: -9999 };
+    const TWO_PI = Math.PI * 2;
+
+    function syncAudioLabels() {
+      const playing = !bgAudio.paused;
+      musicToggleIntro.textContent = playing ? "Music Playing" : "Play Music";
+      musicToggleHud.setAttribute("aria-pressed", String(playing));
+    }
+
+    async function toggleAudio() {
+      try {
+        if (bgAudio.paused) await bgAudio.play();
+        else bgAudio.pause();
+      } catch (_) {}
+      syncAudioLabels();
+    }
+
+    async function tryAutoplayAudio() {
+      try { await bgAudio.play(); } catch (_) {}
+      syncAudioLabels();
+    }
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (loadedCount > 0) rebuildDotSets(state !== "intro" && state !== "shatter");
+    }
+
+    function onResizeDebounced() {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(resize, 120);
+    }
+
+    function renderNameWords() {
+      const words = CONFIG.displayName.trim().split(/\s+/).filter(Boolean);
+      nameContainer.innerHTML = "";
+      words.forEach((word, i) => {
+        const span = document.createElement("span");
+        span.className = "word";
+        span.textContent = word;
+        span.style.animationDelay = reducedMotion ? "0s" : `${0.25 + i * 0.42}s`;
+        nameContainer.appendChild(span);
+      });
+      return reducedMotion ? 1200 : (0.25 + words.length * 0.42 + 0.65) * 1000;
+    }
+
+    function makeFallbackImage(variant = 0) {
+      const c = document.createElement("canvas");
+      c.width = 400;
+      c.height = 640;
+      const g = c.getContext("2d");
+      g.fillStyle = "#060609";
+      g.fillRect(0, 0, c.width, c.height);
+      const grad = g.createRadialGradient(200, 290, 25, 200, 310, 195);
+      grad.addColorStop(0, variant === 0 ? "#fff3c4" : "#c4f3ff");
+      grad.addColorStop(0.52, variant === 0 ? "#d8a64e" : "#4ea3d8");
+      grad.addColorStop(1, "#0e1015");
+      g.fillStyle = grad;
+      g.beginPath();
+      g.ellipse(200, 315, 112, 165, 0, 0, TWO_PI);
+      g.fill();
+      return c;
+    }
+
+    function loadSingleImage(path, variant) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img.naturalWidth > 0 && img.naturalHeight > 0 ? img : makeFallbackImage(variant));
+        img.onerror = () => resolve(makeFallbackImage(variant));
+        img.src = path;
+      });
+    }
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function startCameraSequence(photoKey, doneCallback = null) {
+      if (reducedMotion) {
+        if (doneCallback) setTimeout(doneCallback, 3500);
+        return;
+      }
+      autoCam.active = true;
+      autoCam.photoKey = photoKey;
+      autoCam.startTime = performance.now();
+      autoCam.x = 0.5;
+      autoCam.y = 0.5;
+      autoCam.zoom = 1;
+      autoCam.doneCallback = doneCallback;
+    }
+
+    function updateAutoCamera(now) {
+      if (!autoCam.active) return;
+
+      const t = now - autoCam.startTime;
+      const target = CONFIG.cameraTargets[autoCam.photoKey];
+      const eyes = target.eyes;
+      const lips = target.lips;
+
+      const t1 = CONFIG.camSettlePauseMs;
+      const t2 = t1 + CONFIG.camZoomInMs;
+      const t3 = t2 + CONFIG.camHoldMs;
+      const t4 = t3 + CONFIG.camPanToLipsMs;
+      const t5 = t4 + CONFIG.camHoldMs;
+      const t6 = t5 + CONFIG.camZoomOutMs;
+      const t7 = t6 + CONFIG.camFullHoldBeforeNextMs;
+
+      if (t < t1) {
+        autoCam.x = 0.5;
+        autoCam.y = 0.5;
+        autoCam.zoom = 1;
+      } else if (t < t2) {
+        const p = smoothstep(t1, t2, t);
+        autoCam.x = lerp(0.5, eyes.x, p);
+        autoCam.y = lerp(0.5, eyes.y, p);
+        autoCam.zoom = lerp(1, eyes.zoom, p);
+      } else if (t < t3) {
+        autoCam.x = eyes.x;
+        autoCam.y = eyes.y;
+        autoCam.zoom = eyes.zoom;
+      } else if (t < t4) {
+        const p = smoothstep(t3, t4, t);
+        autoCam.x = lerp(eyes.x, lips.x, p);
+        autoCam.y = lerp(eyes.y, lips.y, p);
+        autoCam.zoom = lerp(eyes.zoom, lips.zoom, p);
+      } else if (t < t5) {
+        autoCam.x = lips.x;
+        autoCam.y = lips.y;
+        autoCam.zoom = lips.zoom;
+      } else if (t < t6) {
+        const p = smoothstep(t5, t6, t);
+        autoCam.x = lerp(lips.x, 0.5, p);
+        autoCam.y = lerp(lips.y, 0.5, p);
+        autoCam.zoom = lerp(lips.zoom, 1, p);
+      } else if (t < t7) {
+        autoCam.x = 0.5;
+        autoCam.y = 0.5;
+        autoCam.zoom = 1;
+      } else {
+        autoCam.x = 0.5;
+        autoCam.y = 0.5;
+        autoCam.zoom = 1;
+        autoCam.active = false;
+        const cb = autoCam.doneCallback;
+        autoCam.doneCallback = null;
+        if (cb) cb();
+      }
+    }
+
+    function buildSetForImage(source, keepPositions) {
+      const cols = Math.min(CONFIG.maxGridCols, Math.max(CONFIG.minGridCols, Math.floor(width / 5.2)));
+      const rows = Math.max(92, Math.round(cols * (height / width)));
+      const off = document.createElement("canvas");
+      off.width = cols;
+      off.height = rows;
+      const octx = off.getContext("2d");
+
+      const srcW = source.naturalWidth || source.width;
+      const srcH = source.naturalHeight || source.height;
+      const targetRatio = cols / rows;
+      const srcRatio = srcW / srcH;
+
+      let sx = 0, sy = 0, sw = srcW, sh = srcH;
+      if (srcRatio > targetRatio) {
+        sw = srcH * targetRatio;
+        sx = (srcW - sw) / 2;
+      } else {
+        sh = srcW / targetRatio;
+        sy = (srcH - sh) / 2;
+      }
+
+      octx.drawImage(source, sx, sy, sw, sh, 0, 0, cols, rows);
+      const data = octx.getImageData(0, 0, cols, rows).data;
+
+      const cellX = width / cols;
+      const cellY = height / rows;
+      const cx = width * 0.5;
+      const cy = height * 0.5;
+      const maxDist = Math.hypot(cx, cy) || 1;
+      const next = [];
+
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const i = (y * cols + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          if (a < 28 || lum < 0.05) continue;
+
+          const tx = (x + 0.5) * cellX;
+          const ty = (y + 0.5) * cellY;
+          const distNorm = Math.hypot(tx - cx, ty - cy) / maxDist;
+
+          const angle = Math.random() * TWO_PI;
+          const scatterDist = Math.max(width, height) * (0.12 + Math.random() * 0.55);
+          const startX = cx + Math.cos(angle) * scatterDist;
+          const startY = cy + Math.sin(angle) * scatterDist;
+
+          next.push({
+            x: keepPositions ? tx : startX,
+            y: keepPositions ? ty : startY,
+            startX,
+            startY,
+            tx,
+            ty,
+            color: `rgb(${r},${g},${b})`,
+            baseRadius: Math.max(1.15, Math.min(cellX, cellY) * (0.26 + lum * 0.44)),
+            vx: 0,
+            vy: 0,
+            phase: Math.random() * TWO_PI,
+            delay: (1 - distNorm) * 0.42 + Math.random() * 0.25,
+            swirl: (Math.random() - 0.5) * 0.45
+          });
+        }
+      }
+      return next;
+    }
+
+    function rebuildDotSets(keepPositions = false) {
+      if (loadedImages[0]) setA = buildSetForImage(loadedImages[0], keepPositions);
+      if (loadedImages[1]) setB = buildSetForImage(loadedImages[1], keepPositions);
+    }
+
+    function createPageShatterDots() {
+      if (reducedMotion) return;
+      pageDots = [];
+      const step = Math.max(13, Math.floor(Math.min(width, height) / 34));
+      for (let y = step / 2; y < height; y += step) {
+        for (let x = step / 2; x < width; x += step) {
+          const angle = Math.atan2(y - height / 2, x - width / 2) + (Math.random() - 0.5) * 0.9;
+          const speed = 1.8 + Math.random() * 5.2;
+          pageDots.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            r: Math.max(2.2, step * 0.36),
+            alpha: 1,
+            shade: Math.floor(236 + Math.random() * 19)
+          });
+        }
+      }
+    }
+
+    function seedArrival(list, fromCurrent = false) {
+      const cx = width * 0.5;
+      const cy = height * 0.5;
+      for (const p of list) {
+        if (fromCurrent) {
+          p.startX = p.x;
+          p.startY = p.y;
+        } else {
+          const angle = Math.random() * TWO_PI;
+          const dist = Math.max(width, height) * (0.14 + Math.random() * 0.58);
+          p.x = cx + Math.cos(angle) * dist;
+          p.y = cy + Math.sin(angle) * dist;
+          p.startX = p.x;
+          p.startY = p.y;
+        }
+        p.vx = 0;
+        p.vy = 0;
+      }
+    }
+
+    function startOneWayPhoto2Transition() {
+      if (hasTriggeredPhoto2 || !setB.length) return;
+      hasTriggeredPhoto2 = true;
+      state = "transitioning";
+      transitionStart = performance.now();
+      breathDirection = -1;
+      autoCam.active = false;
+      autoCam.x = 0.5;
+      autoCam.y = 0.5;
+      autoCam.zoom = 1;
+
+      seedArrival(setB, false);
+    }
+
+    function updateParticleSet(list, alphaScale, mode, now, frameScale, phaseProgress) {
+      if (!list.length || alphaScale <= 0.005) return;
+
+      const useAlpha = alphaScale < 0.999;
+      ctx.globalAlpha = useAlpha ? alphaScale : 1;
+
+      const timePhase = now * 0.001;
+      const hasPointer = pointer.active && !reducedMotion;
+      const rSq = CONFIG.cursorRadius * CONFIG.cursorRadius;
+      const springK = 1 - Math.pow(1 - 0.14, frameScale);
+      const damp = Math.pow(0.82, frameScale);
+
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+
+        let homeX = p.tx;
+        let homeY = p.ty;
+
+        if (mode === "assemble" && !reducedMotion) {
+          const t = smoothstep(p.delay, Math.min(1, p.delay + 0.62), phaseProgress);
+          const swirlAngle = (1 - t) * p.swirl;
+          const dx0 = p.startX - p.tx;
+          const dy0 = p.startY - p.ty;
+          const cosA = Math.cos(swirlAngle);
+          const sinA = Math.sin(swirlAngle);
+          const rotX = dx0 * cosA - dy0 * sinA;
+          const rotY = dx0 * sinA + dy0 * cosA;
+          homeX = p.tx + rotX * (1 - t);
+          homeY = p.ty + rotY * (1 - t);
+        } else if (!reducedMotion) {
+          homeX += Math.cos(timePhase + p.phase) * 0.16;
+          homeY += Math.sin(timePhase * 0.92 + p.phase) * 0.16;
+        }
+
+        p.vx = (p.vx + (homeX - p.x) * springK) * damp;
+        p.vy = (p.vy + (homeY - p.y) * springK) * damp;
+
+        if (hasPointer) {
+          const dx = p.x - pointer.x;
+          const dy = p.y - pointer.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < rSq && dSq > 0.01) {
+            const dist = Math.sqrt(dSq);
+            const falloff = 1 - dist / CONFIG.cursorRadius;
+            const push = falloff * falloff * CONFIG.cursorRepelStrength * frameScale;
+            p.vx += (dx / dist) * push;
+            p.vy += (dy / dist) * push;
+          }
+        }
+
+        p.x += p.vx * frameScale;
+        p.y += p.vy * frameScale;
+
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.baseRadius, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function setZoom(next) {
+      targetManualZoom = Math.max(CONFIG.minZoom, Math.min(CONFIG.maxZoom, next));
+    }
+
+    function getEffectiveZoom() {
+      return manualZoom * breathZoom * (autoCam.active ? autoCam.zoom : 1);
+    }
+
+    function getCameraFocus() {
+      if (autoCam.active) {
+        return { x: autoCam.x * width, y: autoCam.y * height };
+      }
+      return { x: width * 0.5, y: height * 0.5 };
+    }
+
+    function screenToWorld(sx, sy) {
+      const ez = getEffectiveZoom();
+      const focus = getCameraFocus();
+      return {
+        x: (sx - width / 2) / ez + focus.x,
+        y: (sy - height / 2) / ez + focus.y
+      };
+    }
+
+    const activePointers = new Map();
+    let initialPinchDist = null;
+    let initialPinchZoom = 1;
+
+    function onPointerDown(e) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 2) {
+        pointer.active = false;
+        const pts = Array.from(activePointers.values());
+        initialPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        initialPinchZoom = targetManualZoom;
+        return;
+      }
+      if (state !== "intro" && state !== "shatter") {
+        const wp = screenToWorld(e.clientX, e.clientY);
+        pointer.active = true;
+        pointer.x = wp.x;
+        pointer.y = wp.y;
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!activePointers.has(e.pointerId) && e.pointerType !== "mouse") return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 2 && initialPinchDist) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        setZoom(initialPinchZoom * (dist / initialPinchDist));
+        return;
+      }
+      if (state !== "intro" && state !== "shatter") {
+        const wp = screenToWorld(e.clientX, e.clientY);
+        pointer.active = true;
+        pointer.x = wp.x;
+        pointer.y = wp.y;
+      }
+    }
+
+    function clearPointer(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) initialPinchDist = null;
+      if (activePointers.size === 0) pointer.active = false;
+    }
+
+    function onWheel(e) {
+      e.preventDefault();
+      setZoom(targetManualZoom * (e.deltaY < 0 ? 1.12 : 0.89));
+    }
+
+    function onKeyDown(e) {
+      if (e.key === "+" || e.key === "=") setZoom(targetManualZoom * 1.2);
+      else if (e.key === "-" || e.key === "_") setZoom(targetManualZoom / 1.2);
+      else if (e.key === "0") setZoom(1);
+    }
+
+    function animate(now) {
+      if (!lastFrameMs) lastFrameMs = now;
+      const dtMs = Math.min(34, Math.max(1, now - lastFrameMs));
+      lastFrameMs = now;
+      const frameScale = dtMs / 16.6667;
+
+      const zoomLerp = 1 - Math.pow(1 - 0.14, frameScale);
+      manualZoom += (targetManualZoom - manualZoom) * zoomLerp;
+
+      updateAutoCamera(now);
+
+      if (reducedMotion || state === "intro" || autoCam.active) {
+        breathZoom = 1;
+      } else {
+        const wave = Math.sin((now - breathStartMs) * CONFIG.breathSpeed) * breathDirection;
+        breathZoom = 1 + wave * CONFIG.breathAmp;
+      }
+
+      const effectiveZoom = getEffectiveZoom();
+      const focus = getCameraFocus();
+      const isSettled = state === "photo1_settled" || state === "photo2_settled";
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = (state === "intro" || isSettled) ? "#060609" : "rgba(6, 6, 9, 0.78)";
+      ctx.fillRect(0, 0, width, height);
+
+      if (state !== "intro") {
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(effectiveZoom, effectiveZoom);
+        ctx.translate(-focus.x, -focus.y);
+
+        if (state === "shatter") {
+          const progress = Math.min(1, (now - phaseStartMs) / CONFIG.assembleStaggerMs);
+          updateParticleSet(setA, 1, "assemble", now, frameScale, progress);
+          if (progress >= 1) {
+            state = "photo1_settled";
+            hudControls.classList.add("visible");
+            // Photo 1 banne ke baad Eyes -> Lips -> Full -> Photo 2
+            startCameraSequence("photo1", startOneWayPhoto2Transition);
+          }
+        } else if (state === "photo1_settled") {
+          updateParticleSet(setA, 1, "settled", now, frameScale, 1);
+        } else if (state === "transitioning") {
+          const raw = Math.min(1, (now - transitionStart) / CONFIG.crossfadeDurationMs);
+          const ease = smoothstep(0, 1, raw);
+          updateParticleSet(setA, 1 - ease, "settled", now, frameScale, 1);
+          updateParticleSet(setB, ease, "assemble", now, frameScale, ease);
+
+          if (raw >= 1) {
+            setA = [];
+            state = "photo2_settled";
+            // Photo 2 banne ke baad same Eyes -> Lips -> Full
+            startCameraSequence("photo2");
+          }
+        } else if (state === "photo2_settled") {
+          updateParticleSet(setB, 1, "settled", now, frameScale, 1);
+        }
+
+        ctx.restore();
+      }
+
+      if (pageDots.length > 0) {
+        let alive = 0;
+        const damp = Math.pow(0.965, frameScale);
+        for (const d of pageDots) {
+          d.x += d.vx * frameScale;
+          d.y += d.vy * frameScale;
+          d.vx *= damp;
+          d.vy *= damp;
+          d.alpha -= 0.02 * frameScale;
+          if (d.alpha <= 0) continue;
+          alive++;
+          ctx.fillStyle = `rgba(${d.shade}, ${d.shade - 2}, ${d.shade - 6}, ${d.alpha})`;
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, d.r, 0, TWO_PI);
+          ctx.fill();
+        }
+        if (alive === 0) pageDots = [];
+      }
+
+      rafId = requestAnimationFrame(animate);
+    }
+
+    function cleanup() {
+      cancelAnimationFrame(rafId);
+      clearTimeout(resizeTimer);
+      clearTimeout(shatterTimer);
+      window.removeEventListener("resize", onResizeDebounced);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pagehide", cleanup);
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", clearPointer);
+      canvas.removeEventListener("pointercancel", clearPointer);
+      canvas.removeEventListener("pointerleave", clearPointer);
+    }
+
+    musicToggleIntro.addEventListener("click", toggleAudio);
+    musicToggleHud.addEventListener("click", toggleAudio);
+    zoomInBtn.addEventListener("click", () => setZoom(targetManualZoom * 1.22));
+    zoomOutBtn.addEventListener("click", () => setZoom(targetManualZoom / 1.22));
+    zoomResetBtn.addEventListener("click", () => setZoom(1));
+    window.addEventListener("resize", onResizeDebounced);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pagehide", cleanup);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", clearPointer);
+    canvas.addEventListener("pointercancel", clearPointer);
+    canvas.addEventListener("pointerleave", clearPointer);
+
+    resize();
+    tryAutoplayAudio();
+    const nameRevealTime = renderNameWords();
+
+    Promise.all([
+      loadSingleImage(CONFIG.photoPaths[0], 0),
+      loadSingleImage(CONFIG.photoPaths[1], 1)
+    ]).then(([img0, img1]) => {
+      loadedImages = [img0, img1];
+      loadedCount = 2;
+      rebuildDotSets(false);
+    });
+
+    shatterTimer = setTimeout(() => {
+      createPageShatterDots();
+      seedArrival(setA, false);
+      splash.classList.add("gone");
+      state = "shatter";
+      phaseStartMs = performance.now();
+      breathStartMs = phaseStartMs;
+      breathDirection = 1;
+    }, nameRevealTime + CONFIG.holdAfterNameMs);
+
+    rafId = requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
